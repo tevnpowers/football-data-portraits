@@ -37,10 +37,6 @@ SITE_URL = 'https://www.pro-football-reference.com'
 COLLEGE_URL_PREFIX = '/schools'
 HS_URL_PREFIX = '/schools/high_schools.cgi?id'
 
-# NFL Draft year range
-FIRST_DRAFT_YEAR = 1937
-LAST_DRAFT_YEAR = 2025
-
 # First row in draft table with player info
 FIRST_PLAYER_ROW = 2
 
@@ -96,9 +92,9 @@ def get_draft_links(driver: sb_driver.DriverMethods, progress: Progress = None) 
 		assert len(th_cols) == 1
 
 		# Save draft info in a tuple, add it to the list
-		draft_year = int(th_cols[0].text)
+		draft_year = int(th_cols[0].get_attribute('innerText'))
 		draft_url = th_cols[0].find_element('tag name', 'a').get_attribute('href')
-		league = td_cols[0].text
+		league = td_cols[0].get_attribute('innerText')
 
 		draft_info.append((draft_year, league, draft_url))
 
@@ -158,7 +154,7 @@ def get_drafted_players(url: str, year: int, driver: sb_driver.DriverMethods, pr
 		# TODO: Check if this always evaluates to true. What to do when it doesn't?
 		draft_round = 0
 		if th_cols:
-			draft_round = int(th_cols[0].text)
+			draft_round = int(th_cols[0].get_attribute('innerText'))
 
 		# On the website, a player's profile can be reached by clicking
 		# their name in the table. Here we extract the url from this <a>
@@ -171,12 +167,12 @@ def get_drafted_players(url: str, year: int, driver: sb_driver.DriverMethods, pr
 		# Initialize a Player object with the info available from the table
 		player = Player(
 			uuid.uuid4(),
-			td_cols[NAME_IDX].text,
-			td_cols[POSITION_IDX].text,
+			td_cols[NAME_IDX].get_attribute('innerText'),
+			td_cols[POSITION_IDX].get_attribute('innerText'),
 			year,
 			draft_round,
-			int(td_cols[DRAFT_PICK_IDX].text),
-			td_cols[DRAFT_TEAM_IDX].text,
+			int(td_cols[DRAFT_PICK_IDX].get_attribute('innerText')),
+			td_cols[DRAFT_TEAM_IDX].get_attribute('innerText'),
 			url
 		)
 
@@ -208,24 +204,25 @@ def get_player_birth_info(player: Player, driver: sb_driver.DriverMethods) -> Pl
 
 		# Location info, if present, will be stored in an inner <span> element
 		birth_place = birth_info[0].find_element('tag name', 'span')
-		if birth_place.text:
+		birth_place_text = birth_place.get_attribute('innerText')
+		if birth_place_text:
 			# If the birth place span has an anchor element, then the
 			# pattern appears to be that the text in that anchor is
 			# a state abbreviation.
 			state_link = birth_place.find_elements('tag name', 'a')
 			if state_link:
-				state = state_link[0].text
+				state = state_link[0].get_attribute('innerText')
 				
 				# There is likely a city preceding the state.
 				# The format is often: "in [CITY], [STATE]"
 				# Slice the string to omit the word "in" and any characters
 				# belonging to the text corresponding to the state.
-				city = birth_place.text[3:(-2 - len(state))]
+				city = birth_place_text[3:(-2 - len(state))]
 				player.set_birth_location(city, state)
 			else:
 				# If there is no anchor link present, then the text likely
 				# references a country and does not include city info.
-				player.set_birth_location('', birth_place.text[3:])
+				player.set_birth_location('', birth_place_text[3:])
 	return player
 
 def get_player_school_data(player: Player, driver: sb_driver.DriverMethods) -> Player:
@@ -245,7 +242,9 @@ def get_player_school_data(player: Player, driver: sb_driver.DriverMethods) -> P
 				paragraphs = div.find_elements('tag name', 'p')
 
 				for paragraph in paragraphs:
-					if paragraph.text.startswith("College:"):
+					paragraph_text = paragraph.get_attribute('innerText')
+
+					if paragraph_text.startswith("College:"):
 						college_links = paragraph.find_elements('tag name', 'a')
 
 						for link in college_links:
@@ -257,7 +256,7 @@ def get_player_school_data(player: Player, driver: sb_driver.DriverMethods) -> P
 								if url not in schools:
 									schools[url] = School(
 											uuid.uuid4(),
-											link.text,
+											link.get_attribute('innerText'),
 											SchoolLevel.College,
 											url
 										)
@@ -267,7 +266,7 @@ def get_player_school_data(player: Player, driver: sb_driver.DriverMethods) -> P
 
 								# Add school to the player's list of colleges
 								player.add_college(schools[url].id)
-					elif paragraph.text.startswith("High School:"):
+					elif paragraph_text.startswith("High School:"):
 						# if url.startswith(SITE_URL + HS_URL_PREFIX)
 						hs_links = paragraph.find_elements('tag name', 'a')
 						for link in hs_links:
@@ -279,7 +278,7 @@ def get_player_school_data(player: Player, driver: sb_driver.DriverMethods) -> P
 								if url not in schools:
 									schools[url] = School(
 											uuid.uuid4(),
-											link.text,
+											link.get_attribute('innerText'),
 											SchoolLevel.HighSchool,
 											url
 										)
